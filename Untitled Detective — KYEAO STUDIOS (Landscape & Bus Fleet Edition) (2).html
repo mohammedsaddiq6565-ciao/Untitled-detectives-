@@ -1,0 +1,1131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Untitled Detective — KYEAO STUDIOS</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 via CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Google Fonts: Inter & Orbitron -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #07090f; font-family: 'Inter', sans-serif; touch-action: none; color: #f8fafc;
+    }
+    #game-canvas { display: block; width: 100%; height: 100%; }
+    .font-hud { font-family: 'Orbitron', sans-serif; }
+
+    /* Glassmorphism HUD */
+    .glass {
+      background: rgba(9, 13, 24, 0.72);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .glass-btn {
+      background: rgba(15, 23, 42, 0.8);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+      transition: transform 0.08s ease, background 0.15s ease;
+    }
+    .glass-btn:active { transform: scale(0.9); background: rgba(30, 41, 59, 0.95); }
+
+    /* Splash Animations */
+    @keyframes pulseGlow {
+      0%, 100% { text-shadow: 0 0 18px rgba(245, 158, 11, 0.55), 0 0 42px rgba(245, 158, 11, 0.25); }
+      50% { text-shadow: 0 0 34px rgba(245, 158, 11, 0.95), 0 0 70px rgba(245, 158, 11, 0.5); }
+    }
+    .studio-glow { animation: pulseGlow 2.4s ease-in-out infinite; }
+
+    /* Virtual Joystick */
+    #joystick-zone {
+      position: fixed; bottom: 18px; left: 20px; width: 112px; height: 112px;
+      border-radius: 9999px; background: rgba(15, 23, 42, 0.44);
+      border: 2px solid rgba(245, 158, 11, 0.42);
+      box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.65), 0 8px 24px rgba(0, 0, 0, 0.45);
+      z-index: 30; touch-action: none; display: flex; align-items: center; justify-content: center;
+    }
+    #joystick-knob {
+      width: 46px; height: 46px; border-radius: 9999px;
+      background: radial-gradient(circle at 35% 35%, #fde047, #d97706);
+      border: 2px solid rgba(255, 255, 255, 0.72);
+      box-shadow: 0 4px 12px rgba(245, 158, 11, 0.6);
+      pointer-events: none;
+    }
+
+    /* Portrait rotation hint banner (non-blocking) */
+    #rotate-banner { display: none; }
+    @media (orientation: portrait) and (max-width: 900px) {
+      #rotate-banner { display: flex; }
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Non-blocking Portrait Orientation Banner -->
+  <div id="rotate-banner" class="fixed top-2 left-1/2 -translate-x-1/2 z-50 glass border-amber-400/60 px-3 py-1.5 rounded-full items-center gap-2 text-[11px] font-bold text-amber-300 shadow-lg pointer-events-none">
+    <span class="animate-bounce">🔄</span>
+    <span>Rotate device to Landscape for best experience</span>
+  </div>
+
+  <!-- CINEMATIC START SCREEN -->
+  <div id="splash-screen" class="fixed inset-0 z-40 flex flex-col items-center justify-center bg-gradient-to-b from-[#070a14] via-[#0f172a] to-[#1e1b2e] transition-opacity duration-600 px-4">
+    <div id="splash-loading" class="flex flex-col items-center text-center">
+      <div class="text-[10px] sm:text-xs tracking-[0.45em] text-amber-400/80 uppercase font-hud mb-2">Presented By</div>
+      <h1 class="text-4xl sm:text-6xl font-black tracking-[0.2em] text-amber-400 font-hud studio-glow">KYEAO STUDIOS</h1>
+      <div class="w-64 h-1.5 bg-slate-800 rounded-full overflow-hidden mt-6 border border-slate-700">
+        <div id="load-bar-fill" class="h-full bg-gradient-to-r from-amber-500 via-yellow-300 to-sky-400 w-0 transition-all duration-200"></div>
+      </div>
+      <p id="load-status" class="text-[11px] text-slate-400 mt-3 tracking-widest uppercase">Building Bengaluru & Fleet...</p>
+    </div>
+
+    <div id="splash-ready" class="hidden flex-col items-center text-center max-w-xl w-full opacity-0 transition-opacity duration-500">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-300 text-[10px] tracking-[0.3em] uppercase font-hud mb-2">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        Bengaluru Open World • Landscape 3D
+      </div>
+      <h2 class="text-3xl sm:text-5xl font-black tracking-tight text-white font-hud drop-shadow-[0_4px_24px_rgba(245,158,11,0.4)]">
+        UNTITLED <span class="text-amber-400">DETECTIVE</span>
+      </h2>
+      <p class="text-slate-300 text-xs sm:text-sm mt-2 max-w-md">
+        BMTC Blue EV • KSRTC Airavat Volvo • Red & Silver Sarige • Yellow-Lime Express • Namma Metro • Vidhana Soudha • Majestic • Phoenix Mall
+      </p>
+
+      <!-- Morning / Evening Mode Picker -->
+      <div class="flex items-center gap-3 mt-5">
+        <button id="pick-morning" class="px-4 py-2 rounded-xl border border-slate-600 bg-slate-800/80 text-slate-200 text-xs font-bold font-hud transition active:scale-95">
+          ☀️ MORNING
+        </button>
+        <button id="pick-evening" class="px-4 py-2 rounded-xl border-2 border-amber-400 bg-amber-500/20 text-amber-300 text-xs font-bold font-hud transition active:scale-95 shadow-[0_0_18px_rgba(245,158,11,0.35)]">
+          🌆 EVENING
+        </button>
+      </div>
+
+      <button id="start-btn" class="mt-5 w-full max-w-xs py-3.5 px-8 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black font-hud tracking-widest text-sm sm:text-base shadow-[0_0_28px_rgba(245,158,11,0.55)] active:scale-95 transition">
+        PLAY
+      </button>
+      <p class="text-[10px] text-slate-400 mt-3 tracking-wider uppercase">Drag screen to look • Left stick / WASD to move • Right buttons for actions</p>
+    </div>
+  </div>
+
+  <!-- LANDSCAPE GAME HUD -->
+  <div id="hud" class="hidden pointer-events-none fixed inset-0 z-20">
+    <!-- Top Compact Bar -->
+    <div class="flex items-center justify-between px-3 py-2 gap-2">
+      <!-- Top-Left: Area + HP + Minimap -->
+      <div class="flex items-center gap-2 pointer-events-auto">
+        <div class="glass rounded-xl px-2.5 py-1.5 flex items-center gap-2">
+          <canvas id="minimap" width="44" height="44" class="rounded-lg border border-slate-600 bg-slate-950/90"></canvas>
+          <div>
+            <div class="flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              <span id="hud-area" class="text-[11px] font-bold text-amber-300 truncate max-w-[110px]">Bengaluru HQ</span>
+            </div>
+            <div class="flex items-center gap-2 mt-1">
+              <span class="text-[9px] font-hud text-slate-300">CASES: <b id="hud-cases" class="text-white">0</b></span>
+              <span class="text-[9px] font-hud text-amber-400">₹<b id="hud-score">0</b></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top-Center: Mission Tracker -->
+      <div class="glass rounded-xl px-3 py-1.5 border-amber-500/40 flex items-center gap-2 max-w-[44%] pointer-events-auto">
+        <span class="w-2 h-2 rounded-full bg-red-500 animate-ping shrink-0"></span>
+        <span id="hud-mission" class="text-[10px] sm:text-xs font-semibold text-slate-100 truncate">Locating suspect...</span>
+        <span id="hud-dist" class="text-[10px] font-hud text-amber-400 shrink-0">--m</span>
+      </div>
+
+      <!-- Top-Right: Time-of-Day + World Travel + Mute -->
+      <div class="flex items-center gap-1.5 pointer-events-auto">
+        <button id="btn-time" class="glass-btn rounded-xl px-2.5 py-1.5 text-[10px] font-hud font-bold text-amber-300 border-amber-400/40 flex items-center gap-1">
+          <span id="time-icon">🌆</span><span id="time-label">EVENING</span>
+        </button>
+        <button id="btn-travel-open" class="glass-btn rounded-xl px-2.5 py-1.5 text-[10px] font-hud font-bold text-sky-300 border-sky-400/40 flex items-center gap-1">
+          <span>✈️</span><span>WORLD</span>
+        </button>
+        <button id="btn-audio" class="glass-btn rounded-xl w-8 h-8 flex items-center justify-center text-xs">🔊</button>
+      </div>
+    </div>
+
+    <!-- Center Toast -->
+    <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 px-3.5 py-1.5 rounded-xl glass border-amber-400/60 text-amber-200 text-[11px] font-bold opacity-0 transition-opacity duration-300 pointer-events-none"></div>
+
+    <!-- Bottom-Left: Virtual Joystick -->
+    <div id="joystick-zone" class="pointer-events-auto">
+      <div id="joystick-knob"></div>
+    </div>
+
+    <!-- Bottom-Center: Active Tool / Weapon Switcher + Board Bus indicator -->
+    <div class="fixed bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-2 pointer-events-auto">
+      <button id="btn-weapon" class="glass-btn rounded-full px-3.5 py-1.5 flex items-center gap-2 text-[11px] font-hud font-bold text-white border-amber-400/40">
+        <span id="weapon-icon">🔍</span>
+        <span id="weapon-name">MAGNIFIER</span>
+      </button>
+      <button id="btn-bus" class="glass-btn rounded-full px-3 py-1.5 flex items-center gap-1.5 text-[10px] font-hud font-bold text-sky-300 border-sky-400/40">
+        <span>🚌</span><span id="bus-btn-label">BOARD BUS</span>
+      </button>
+    </div>
+
+    <!-- Bottom-Right: Compact Landscape Action Cluster -->
+    <div class="fixed bottom-4 right-4 flex flex-col items-end gap-2 pointer-events-auto">
+      <div class="flex items-center gap-2">
+        <button id="btn-sprint" class="glass-btn w-11 h-11 rounded-full flex items-center justify-center text-base border-sky-400/40" title="Sprint">⚡</button>
+        <button id="btn-jump" class="glass-btn w-11 h-11 rounded-full flex items-center justify-center text-base border-purple-400/40" title="Jump">⬆️</button>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btn-arrest" class="glass-btn w-13 h-13 px-2 py-2 rounded-full flex flex-col items-center justify-center border-emerald-400/70 bg-emerald-950/60">
+          <span class="text-sm">🚓</span>
+          <span class="text-[8px] font-hud text-emerald-300 font-bold">ARREST</span>
+        </button>
+        <button id="btn-fire" class="glass-btn w-14 h-14 rounded-full flex flex-col items-center justify-center border-amber-400/80 bg-amber-950/60 shadow-[0_0_16px_rgba(245,158,11,0.3)]">
+          <span class="text-base">🎯</span>
+          <span class="text-[8px] font-hud text-amber-300 font-bold">USE</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GLOBAL TRAVEL MODAL -->
+  <div id="travel-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div class="glass rounded-3xl w-full max-w-md p-4 border-slate-600/60 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h3 class="text-sm font-black font-hud text-white">GLOBAL TRAVEL HUB</h3>
+          <p class="text-[10px] text-slate-400">Warp between Bengaluru HQ & iconic world plazas</p>
+        </div>
+        <button id="btn-travel-close" class="w-8 h-8 rounded-full bg-slate-800 text-slate-200 font-bold">✕</button>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        <button data-city="bengaluru" class="city-btn text-left p-2.5 rounded-2xl bg-amber-500/20 border border-amber-400/50 active:scale-95">
+          <div class="font-bold text-amber-300 text-xs">🇮🇳 Bengaluru</div>
+          <div class="text-[10px] text-slate-300">HQ & Bus Fleet</div>
+        </button>
+        <button data-city="tokyo" class="city-btn text-left p-2.5 rounded-2xl bg-slate-800/80 border border-slate-700 active:scale-95">
+          <div class="font-bold text-pink-300 text-xs">🇯🇵 Tokyo</div>
+          <div class="text-[10px] text-slate-400">Tokyo Tower</div>
+        </button>
+        <button data-city="london" class="city-btn text-left p-2.5 rounded-2xl bg-slate-800/80 border border-slate-700 active:scale-95">
+          <div class="font-bold text-red-300 text-xs">🇬🇧 London</div>
+          <div class="text-[10px] text-slate-400">Big Ben Noir</div>
+        </button>
+        <button data-city="paris" class="city-btn text-left p-2.5 rounded-2xl bg-slate-800/80 border border-slate-700 active:scale-95">
+          <div class="font-bold text-sky-300 text-xs">🇫🇷 Paris</div>
+          <div class="text-[10px] text-slate-400">Eiffel Plaza</div>
+        </button>
+        <button data-city="newyork" class="city-btn text-left p-2.5 rounded-2xl bg-slate-800/80 border border-slate-700 active:scale-95">
+          <div class="font-bold text-emerald-300 text-xs">🇺🇸 New York</div>
+          <div class="text-[10px] text-slate-400">Liberty Spire</div>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    //  UNTITLED DETECTIVE — KYEAO STUDIOS
+    //  Upgraded with exact BMTC / KSRTC 3D Bus Fleet, Morning/Evening Modes & Landscape HUD
+    // =========================================================================
+
+    // --- Procedural Audio Engine ---
+    class SoundFX {
+      constructor() { this.ctx = null; this.muted = false; }
+      init() {
+        if (this.ctx) return;
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) this.ctx = new AC();
+      }
+      toggleMute() { this.muted = !this.muted; return this.muted; }
+      tone(f, d, type = 'sine', v = 0.1, slide = null) {
+        if (this.muted || !this.ctx) return;
+        try {
+          const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+          o.type = type; o.frequency.setValueAtTime(f, this.ctx.currentTime);
+          if (slide) o.frequency.exponentialRampToValueAtTime(slide, this.ctx.currentTime + d);
+          g.gain.setValueAtTime(v, this.ctx.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + d);
+          o.connect(g); g.connect(this.ctx.destination);
+          o.start(); o.stop(this.ctx.currentTime + d);
+        } catch (e) {}
+      }
+      shoot(idx) {
+        if (idx === 0) this.tone(920, 0.14, 'sine', 0.08, 1320); // Magnifier scan
+        else if (idx === 1) this.tone(380, 0.18, 'sawtooth', 0.12, 110); // Taser
+        else if (idx === 2) this.tone(540, 0.12, 'triangle', 0.12, 220); // Tranquilizer
+        else this.tone(720, 0.2, 'sine', 0.12, 960); // Badge flash
+      }
+      arrest() {
+        this.tone(520, 0.15, 'triangle', 0.14, 780);
+        setTimeout(() => this.tone(780, 0.24, 'triangle', 0.14, 1040), 130);
+      }
+      horn() { this.tone(240, 0.22, 'sawtooth', 0.08, 220); }
+    }
+    const sfx = new SoundFX();
+
+    // --- Procedural Texture Generators ---
+    function makeRoadTex(horizontal) {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#262b36'; ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 1400; i++) {
+        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.08)';
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 3, 3);
+      }
+      ctx.fillStyle = '#facc15';
+      if (horizontal) {
+        for (let x = 8; x < 256; x += 48) ctx.fillRect(x, 124, 28, 7);
+        ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.fillRect(0, 8, 256, 4); ctx.fillRect(0, 244, 256, 4);
+      } else {
+        for (let y = 8; y < 256; y += 48) ctx.fillRect(124, y, 7, 28);
+        ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.fillRect(8, 0, 4, 256); ctx.fillRect(244, 0, 4, 256);
+      }
+      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+    }
+
+    function makeSignTex(text, bg, fg, border, w = 512, h = 128, fontSize = 38) {
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+      if (border) { ctx.strokeStyle = border; ctx.lineWidth = 8; ctx.strokeRect(4, 4, w - 8, h - 8); }
+      ctx.fillStyle = fg; ctx.font = `bold ${fontSize}px Orbitron, Inter, sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, w / 2, h / 2);
+      return new THREE.CanvasTexture(c);
+    }
+
+    function makeBuildingWinTex(evening = true) {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = evening ? '#151b2b' : '#cbd5e1';
+      ctx.fillRect(0, 0, 128, 256);
+      for (let y = 12; y < 248; y += 22) {
+        for (let x = 10; x < 120; x += 22) {
+          if (evening) {
+            const r = Math.random();
+            ctx.fillStyle = r > 0.38 ? (r > 0.8 ? '#38bdf8' : '#fde68a') : '#0b0f1a';
+          } else {
+            ctx.fillStyle = Math.random() > 0.25 ? '#64748b' : '#38bdf8';
+          }
+          ctx.fillRect(x, y, 14, 14);
+        }
+      }
+      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+    }
+
+    function makeSkyGradientTex(mode) {
+      const c = document.createElement('canvas'); c.width = 2; c.height = 256;
+      const ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0, 0, 0, 256);
+      if (mode === 'morning') {
+        g.addColorStop(0.0, '#38bdf8');
+        g.addColorStop(0.55, '#bae6fd');
+        g.addColorStop(0.85, '#fef3c7');
+        g.addColorStop(1.0, '#fde68a');
+      } else {
+        g.addColorStop(0.0, '#0f172a');
+        g.addColorStop(0.38, '#312e81');
+        g.addColorStop(0.68, '#9d174d');
+        g.addColorStop(0.88, '#ea580c');
+        g.addColorStop(1.0, '#fbbf24');
+      }
+      ctx.fillStyle = g; ctx.fillRect(0, 0, 2, 256);
+      return new THREE.CanvasTexture(c);
+    }
+
+    // Live Scrolling LED Route Board
+    class LedBoard {
+      constructor(routeText, fg = '#fb923c', bg = '#080808') {
+        this.text = `   ${routeText}   •   ${routeText}   `;
+        this.fg = fg; this.bg = bg; this.offset = 0;
+        this.canvas = document.createElement('canvas');
+        this.canvas.width = 320; this.canvas.height = 52;
+        this.ctx = this.canvas.getContext('2d');
+        this.texture = new THREE.CanvasTexture(this.canvas);
+        this.update(0);
+      }
+      update(dt) {
+        this.offset += dt * 52;
+        if (this.offset > 360) this.offset = 0;
+        const ctx = this.ctx;
+        ctx.fillStyle = this.bg; ctx.fillRect(0, 0, 320, 52);
+        ctx.fillStyle = this.fg; ctx.font = 'bold 26px Orbitron, monospace';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(this.text, 8 - this.offset, 26);
+        this.texture.needsUpdate = true;
+      }
+    }
+
+    // --- Bus Side & Front Decal Helpers ---
+    function makeBmtcFrontTex() {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#0c43b8'; ctx.fillRect(0, 0, 256, 128);
+      // Silver grille bar
+      ctx.fillStyle = '#e2e8f0'; ctx.fillRect(10, 42, 236, 26);
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 22px Inter, sans-serif';
+      ctx.textAlign = 'center'; ctx.fillText('ಬೆಂಮಸಾಸಂ', 128, 30);
+      ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 20px Orbitron, sans-serif';
+      ctx.fillText('BMTC', 128, 86);
+      // Green EV Plate KA 51 AK0661
+      ctx.fillStyle = '#15803d'; ctx.fillRect(82, 96, 92, 24);
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.strokeRect(82, 96, 92, 24);
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 12px monospace';
+      ctx.fillText('KA 51 AK0661', 128, 112);
+      return new THREE.CanvasTexture(c);
+    }
+
+    function makeAiravatSideTex() {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, 0, 512, 128);
+      // Gold horizontal pinstripe
+      ctx.fillStyle = '#d4af37'; ctx.fillRect(0, 68, 512, 6);
+      // Round KSRTC Emblem
+      ctx.beginPath(); ctx.arc(92, 42, 26, 0, Math.PI * 2);
+      ctx.fillStyle = '#1d4ed8'; ctx.fill();
+      ctx.lineWidth = 4; ctx.strokeStyle = '#dc2626'; ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center'; ctx.fillText('KSRTC', 92, 46);
+      // Kannada Airavat Club Class
+      ctx.fillStyle = '#0f172a'; ctx.font = 'bold 40px Inter, sans-serif';
+      ctx.textAlign = 'left'; ctx.fillText('ಐರಾವತ', 140, 50);
+      ctx.font = 'bold 16px Inter, sans-serif'; ctx.fillStyle = '#334155';
+      ctx.fillText('ಕ್ಲಬ್ ಕ್ಲಾಸ್  •  AIRAVAT CLUB CLASS', 140, 94);
+      return new THREE.CanvasTexture(c);
+    }
+
+    function makeSarigeFrontTex() {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#dc2626'; ctx.fillRect(0, 0, 256, 128);
+      ctx.fillStyle = '#e2e8f0'; ctx.fillRect(0, 28, 256, 46);
+      ctx.fillStyle = '#facc15'; ctx.fillRect(0, 74, 256, 7);
+      ctx.fillStyle = '#0f172a'; ctx.font = 'bold 18px Inter, sans-serif';
+      ctx.textAlign = 'center'; ctx.fillText('ಕ.ರಾ.ರ.ಸಾ.ನಿ', 128, 20);
+      ctx.fillStyle = '#1e293b'; ctx.fillRect(78, 42, 100, 24);
+      ctx.fillStyle = '#facc15'; ctx.fillRect(92, 92, 72, 18);
+      ctx.fillStyle = '#000'; ctx.font = 'bold 11px monospace'; ctx.fillText('KA 01 F 9421', 128, 105);
+      return new THREE.CanvasTexture(c);
+    }
+
+    // --- Three.js Scene Initialization ---
+    const canvas = document.getElementById('game-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.5, 320);
+
+    // Lighting objects (dynamically adjusted by Morning/Evening mode)
+    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x1e293b, 0.9);
+    scene.add(hemiLight);
+    const sunLight = new THREE.DirectionalLight(0xffd28a, 1.0);
+    sunLight.position.set(55, 45, 35);
+    scene.add(sunLight);
+
+    const skyMorningTex = makeSkyGradientTex('morning');
+    const skyEveningTex = makeSkyGradientTex('evening');
+    const winTexEvening = makeBuildingWinTex(true);
+    const winTexMorning = makeBuildingWinTex(false);
+
+    const buildingMats = [];
+    const streetLampBulbs = [];
+    const headlightMeshes = [];
+    let currentTimeMode = 'evening';
+
+    // World Groups
+    const cityGroup = new THREE.Group();
+    const globalGroup = new THREE.Group();
+    scene.add(cityGroup, globalGroup);
+
+    // Ground
+    const groundMat = new THREE.MeshStandardMaterial({ color: 0x1c2533, roughness: 0.85 });
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(360, 360), groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    scene.add(ground);
+
+    // Roads
+    const roadTexH = makeRoadTex(true); roadTexH.repeat.set(16, 1);
+    const roadTexV = makeRoadTex(false); roadTexV.repeat.set(1, 16);
+    [-40, 0, 40].forEach(pos => {
+      const rH = new THREE.Mesh(new THREE.PlaneGeometry(190, 13), new THREE.MeshStandardMaterial({ map: roadTexH, roughness: 0.55 }));
+      rH.rotation.x = -Math.PI / 2; rH.position.set(0, 0.04, pos); cityGroup.add(rH);
+      const rV = new THREE.Mesh(new THREE.PlaneGeometry(13, 190), new THREE.MeshStandardMaterial({ map: roadTexV, roughness: 0.55 }));
+      rV.rotation.x = -Math.PI / 2; rV.position.set(pos, 0.05, 0); cityGroup.add(rV);
+    });
+
+    function addSign(parent, text, x, y, z, rotY, bg, fg, border, w = 12, h = 2.6) {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, h),
+        new THREE.MeshBasicMaterial({ map: makeSignTex(text, bg, fg, border) })
+      );
+      m.position.set(x, y, z); m.rotation.y = rotY; parent.add(m);
+    }
+
+    // --- 1. Namma Metro Elevated Viaduct & Pillars (matching 1000116572.jpg) ---
+    const metroGroup = new THREE.Group();
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.75 });
+    const metroBeam = new THREE.Mesh(new THREE.BoxGeometry(190, 2.2, 6.2), concreteMat);
+    metroBeam.position.set(0, 12.5, -14);
+    metroGroup.add(metroBeam);
+    const metroParapet = new THREE.Mesh(new THREE.BoxGeometry(190, 1.0, 6.6), new THREE.MeshStandardMaterial({ color: 0x16a34a }));
+    metroParapet.position.set(0, 13.8, -14);
+    metroGroup.add(metroParapet);
+    for (let mx = -80; mx <= 80; mx += 20) {
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.35, 12, 10), concreteMat);
+      pillar.position.set(mx, 6, -14);
+      metroGroup.add(pillar);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.2, 5.4), concreteMat);
+      cap.position.set(mx, 11.4, -14);
+      metroGroup.add(cap);
+    }
+    addSign(metroGroup, 'NAMMA METRO', 0, 14.2, -10.5, 0, '#052e16', '#facc15', '#22c55e', 12, 1.8);
+    cityGroup.add(metroGroup);
+
+    // --- 2. Majestic Bus Stand (Blue Corrugated Roof Canopy matching 1000116574.jpg) ---
+    const majGroup = new THREE.Group();
+    majGroup.position.set(-22, 0, 56);
+    const majRoof = new THREE.Mesh(new THREE.BoxGeometry(36, 1.8, 18), new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.5 }));
+    majRoof.position.y = 7.4; majGroup.add(majRoof);
+    const majFloor = new THREE.Mesh(new THREE.BoxGeometry(36, 0.3, 18), new THREE.MeshStandardMaterial({ color: 0x64748b }));
+    majFloor.position.y = 0.15; majGroup.add(majFloor);
+    [-15, -5, 5, 15].forEach(px => {
+      const p1 = new THREE.Mesh(new THREE.BoxGeometry(0.8, 7.2, 0.8), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+      p1.position.set(px, 3.6, 7);
+      const p2 = p1.clone(); p2.position.z = -7;
+      majGroup.add(p1, p2);
+    });
+    addSign(majGroup, 'MAJESTIC BUS STAND', 0, 9.2, 9.2, 0, '#0f172a', '#fde047', '#38bdf8', 18, 2.4);
+    cityGroup.add(majGroup);
+
+    // --- 3. Vidhana Soudha (Grand White Colonnaded Dome) ---
+    const vsGroup = new THREE.Group();
+    vsGroup.position.set(0, 0, -64);
+    const vsBase = new THREE.Mesh(new THREE.BoxGeometry(46, 14, 18), new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.55 }));
+    vsBase.position.y = 7; vsGroup.add(vsBase);
+    for (let px = -19; px <= 19; px += 4.2) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 13, 8), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+      col.position.set(px, 6.5, 9.3); vsGroup.add(col);
+    }
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(7.8, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xf59e0b, emissiveIntensity: 0.4 })
+    );
+    dome.position.y = 14; vsGroup.add(dome);
+    addSign(vsGroup, 'VIDHANA SOUDHA', 0, 12.2, 9.8, 0, '#451a03', '#fde68a', '#f59e0b', 18, 2.4);
+    cityGroup.add(vsGroup);
+
+    // --- 4. Phoenix Marketcity Mall ---
+    const mallMat = new THREE.MeshStandardMaterial({ map: winTexEvening, roughness: 0.35 });
+    buildingMats.push(mallMat);
+    const mallGroup = new THREE.Group();
+    mallGroup.position.set(64, 0, -18);
+    const mallBody = new THREE.Mesh(new THREE.BoxGeometry(20, 15, 30), mallMat);
+    mallBody.position.y = 7.5; mallGroup.add(mallBody);
+    const neonTrim = new THREE.Mesh(new THREE.BoxGeometry(20.4, 1.2, 30.4), new THREE.MeshBasicMaterial({ color: 0xec4899 }));
+    neonTrim.position.y = 13.5; mallGroup.add(neonTrim);
+    addSign(mallGroup, 'PHOENIX MALL', -10.3, 10, 0, -Math.PI / 2, '#1e0a24', '#f472b6', '#ec4899', 16, 2.8);
+    cityGroup.add(mallGroup);
+
+    // --- 5. Detective HQ ---
+    const hqMat = new THREE.MeshStandardMaterial({ map: winTexEvening, roughness: 0.4 });
+    buildingMats.push(hqMat);
+    const hqGroup = new THREE.Group();
+    hqGroup.position.set(-22, 0, 18);
+    const hqBody = new THREE.Mesh(new THREE.BoxGeometry(15, 18, 13), hqMat);
+    hqBody.position.y = 9; hqGroup.add(hqBody);
+    addSign(hqGroup, 'DETECTIVE HQ', 0, 15.5, 6.7, 0, '#090d16', '#38bdf8', '#0ea5e9', 12, 2.4);
+    cityGroup.add(hqGroup);
+
+    // --- 6. Indian Railways & Moving Train ---
+    const railGroup = new THREE.Group();
+    railGroup.position.set(22, 0, 68);
+    const plat = new THREE.Mesh(new THREE.BoxGeometry(44, 1.2, 8), new THREE.MeshStandardMaterial({ color: 0x475569 }));
+    plat.position.y = 0.6; railGroup.add(plat);
+    addSign(railGroup, 'INDIAN RAILWAYS', 0, 5.5, 3.8, 0, '#052e16', '#fde047', '#22c55e', 15, 2.2);
+    cityGroup.add(railGroup);
+
+    const trainGroup = new THREE.Group();
+    for (let i = 0; i < 4; i++) {
+      const car = new THREE.Mesh(
+        new THREE.BoxGeometry(10, 3.8, 3.2),
+        new THREE.MeshStandardMaterial({ color: i === 0 ? 0x1e40af : 0x0284c7, roughness: 0.4 })
+      );
+      car.position.set(-i * 11, 2.2, 0); trainGroup.add(car);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(10.1, 0.45, 3.3), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+      stripe.position.set(-i * 11, 1.6, 0); trainGroup.add(stripe);
+    }
+    trainGroup.position.set(0, 0, 76); cityGroup.add(trainGroup);
+
+    // Background City Towers
+    [[-64, -24, 16, 32, 16], [-64, 24, 18, 24, 18], [-64, -64, 18, 36, 18], [64, 26, 18, 28, 16], [64, -64, 18, 40, 18]].forEach(([x, z, w, h, d]) => {
+      const bm = new THREE.MeshStandardMaterial({ map: winTexEvening, roughness: 0.5 });
+      buildingMats.push(bm);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bm);
+      mesh.position.set(x, h / 2, z); cityGroup.add(mesh);
+    });
+
+    // Lush Rain Trees & Streetlights
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x451a03 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.9 });
+    [[14, 14], [24, 14], [14, 24], [26, 26], [-16, -26], [-28, -26], [30, -52], [-30, -52]].forEach(([x, z]) => {
+      const t = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.55, 3.4, 6), trunkMat);
+      t.position.set(x, 1.7, z);
+      const f = new THREE.Mesh(new THREE.DodecahedronGeometry(3.1, 0), leafMat);
+      f.position.set(x, 4.6, z);
+      cityGroup.add(t, f);
+    });
+
+    for (let i = -32; i <= 32; i += 32) {
+      [[-7.8, i], [7.8, i]].forEach(([x, z]) => {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 6.8, 5), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+        pole.position.set(x, 3.4, z); cityGroup.add(pole);
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.36, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+        bulb.position.set(x, 6.8, z); cityGroup.add(bulb);
+        streetLampBulbs.push(bulb);
+      });
+    }
+
+    // Cycling Traffic Signals
+    const signals = [];
+    [[-7.5, -7.5], [7.5, 7.5], [-7.5, 47.5], [47.5, -7.5]].forEach(([x, z]) => {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 6, 6), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+      pole.position.set(x, 3, z); cityGroup.add(pole);
+      const rL = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+      const yL = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), new THREE.MeshBasicMaterial({ color: 0x333333 }));
+      const gL = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), new THREE.MeshBasicMaterial({ color: 0x333333 }));
+      rL.position.set(x, 6.0, z + 0.35); yL.position.set(x, 5.4, z + 0.35); gL.position.set(x, 4.8, z + 0.35);
+      cityGroup.add(rL, yL, gL); signals.push({ rL, yL, gL });
+    });
+
+    // =========================================================================
+    //  EXACT 3D BUS FLEET (Matched to User Reference Photos 1000116572-4.jpg)
+    // =========================================================================
+    const buses = [];
+    const ledBoards = [];
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.12, metalness: 0.8 });
+
+    function addWheels(g, zPositions) {
+      zPositions.forEach(wz => {
+        [-1.32, 1.32].forEach(wx => {
+          const w = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.38, 10), wheelMat);
+          w.rotation.z = Math.PI / 2; w.position.set(wx, 0.56, wz); g.add(w);
+        });
+      });
+    }
+
+    function addHeadlights(g, xOff, y, z, color = 0xfef9c3) {
+      [-xOff, xOff].forEach(lx => {
+        const hl = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), new THREE.MeshBasicMaterial({ color }));
+        hl.position.set(lx, y, z); g.add(hl); headlightMeshes.push(hl);
+      });
+    }
+
+    // 1. BMTC Blue EV City Bus (1000116572.jpg)
+    function createBMTCBus(routeText) {
+      const g = new THREE.Group();
+      // Royal Blue body
+      const body = new THREE.Mesh(new THREE.BoxGeometry(2.75, 2.75, 8.8), new THREE.MeshStandardMaterial({ color: 0x0c43b8, roughness: 0.32 }));
+      body.position.y = 1.85; g.add(body);
+      // Darker roof bevel
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.35, 8.5), new THREE.MeshStandardMaterial({ color: 0x0a2e82 }));
+      roof.position.y = 3.38; g.add(roof);
+      // Teal/Cyan roof-mounted AC / Battery pod
+      const pod = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.55, 3.6), new THREE.MeshStandardMaterial({ color: 0x0e7490, roughness: 0.35 }));
+      pod.position.set(0, 3.78, -0.4); g.add(pod);
+      // Yellow side pinstripe
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.79, 0.14, 8.82), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+      stripe.position.y = 1.45; g.add(stripe);
+      // Large tinted side windows
+      const sideWin = new THREE.Mesh(new THREE.BoxGeometry(2.78, 1.15, 7.6), glassMat);
+      sideWin.position.set(0, 2.35, -0.1); g.add(sideWin);
+      // Tall windshield
+      const ws = new THREE.Mesh(new THREE.PlaneGeometry(2.45, 1.55), glassMat);
+      ws.position.set(0, 2.25, 4.41); g.add(ws);
+      // Front BMTC + Kannada ಬೆಂಮಸಾಸಂ + Green EV plate KA 51 AK0661
+      const frontPanel = new THREE.Mesh(new THREE.PlaneGeometry(2.68, 1.15), new THREE.MeshBasicMaterial({ map: makeBmtcFrontTex() }));
+      frontPanel.position.set(0, 0.95, 4.42); g.add(frontPanel);
+      // Live Scrolling Amber LED Route Board
+      const board = new LedBoard(routeText, '#fb923c', '#050505'); ledBoards.push(board);
+      const ledFront = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 0.44), new THREE.MeshBasicMaterial({ map: board.texture }));
+      ledFront.position.set(0, 3.05, 4.42); g.add(ledFront);
+      // Twin round headlights
+      addHeadlights(g, 0.85, 0.95, 4.43);
+      addHeadlights(g, 1.05, 0.95, 4.43);
+      addWheels(g, [-2.7, 2.6]);
+      return g;
+    }
+
+    // 2. KSRTC Airavat Club Class Volvo Coach (1000116573.jpg)
+    function createAiravatBus(routeText) {
+      const g = new THREE.Group();
+      // Sleek pearl-white multi-axle body
+      const body = new THREE.Mesh(new THREE.BoxGeometry(2.8, 3.1, 10.6), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25, metalness: 0.1 }));
+      body.position.y = 2.05; g.add(body);
+      // Side decal with Kannada 'ಐರಾವತ ಕ್ಲಬ್ ಕ್ಲಾಸ್' + KSRTC emblem + gold stripe
+      const sideMat = new THREE.MeshBasicMaterial({ map: makeAiravatSideTex() });
+      const sL = new THREE.Mesh(new THREE.PlaneGeometry(10.5, 1.55), sideMat);
+      sL.position.set(-1.41, 1.35, 0); sL.rotation.y = -Math.PI / 2; g.add(sL);
+      const sR = new THREE.Mesh(new THREE.PlaneGeometry(10.5, 1.55), sideMat);
+      sR.position.set(1.41, 1.35, 0); sR.rotation.y = Math.PI / 2; g.add(sR);
+      // Sweeping black side window band
+      const sideWin = new THREE.Mesh(new THREE.BoxGeometry(2.83, 1.25, 9.8), glassMat);
+      sideWin.position.set(0, 2.75, -0.1); g.add(sideWin);
+      // Tall curved-style black windshield
+      const ws = new THREE.Mesh(new THREE.PlaneGeometry(2.55, 1.85), glassMat);
+      ws.position.set(0, 2.45, 5.31); g.add(ws);
+      // Hanging white wing mirrors
+      [-1.55, 1.55].forEach(mx => {
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.14, 0.6), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+        arm.position.set(mx, 2.95, 5.15); g.add(arm);
+        const mir = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.65, 0.28), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+        mir.position.set(mx + (mx > 0 ? 0.1 : -0.1), 2.55, 5.35); g.add(mir);
+      });
+      // LED Destination Board
+      const board = new LedBoard(routeText, '#38bdf8', '#020617'); ledBoards.push(board);
+      const ledFront = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.42), new THREE.MeshBasicMaterial({ map: board.texture }));
+      ledFront.position.set(0, 3.35, 5.32); g.add(ledFront);
+      addHeadlights(g, 0.9, 1.0, 5.33);
+      // Multi-axle rear twin axles
+      addWheels(g, [-3.9, -2.5, 3.1]);
+      return g;
+    }
+
+    // 3. KSRTC Red & Silver Karnataka Sarige (1000116574.jpg)
+    function createSarigeBus(routeText) {
+      const g = new THREE.Group();
+      const lower = new THREE.Mesh(new THREE.BoxGeometry(2.68, 1.1, 8.6), new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.45 }));
+      lower.position.y = 1.05; g.add(lower);
+      const mid = new THREE.Mesh(new THREE.BoxGeometry(2.68, 1.45, 8.6), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.45 }));
+      mid.position.y = 2.3; g.add(mid);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(2.68, 0.55, 8.6), new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.45 }));
+      roof.position.y = 3.25; g.add(roof);
+      const yStripe = new THREE.Mesh(new THREE.BoxGeometry(2.71, 0.14, 8.62), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+      yStripe.position.y = 1.62; g.add(yStripe);
+      const sideWin = new THREE.Mesh(new THREE.BoxGeometry(2.71, 0.95, 7.6), glassMat);
+      sideWin.position.set(0, 2.55, -0.1); g.add(sideWin);
+      const front = new THREE.Mesh(new THREE.PlaneGeometry(2.64, 1.45), new THREE.MeshBasicMaterial({ map: makeSarigeFrontTex() }));
+      front.position.set(0, 1.25, 4.31); g.add(front);
+      const board = new LedBoard(routeText, '#fde047', '#1c1917'); ledBoards.push(board);
+      const ledFront = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.4), new THREE.MeshBasicMaterial({ map: board.texture }));
+      ledFront.position.set(0, 3.12, 4.32); g.add(ledFront);
+      addHeadlights(g, 0.85, 0.95, 4.33);
+      addWheels(g, [-2.6, 2.5]);
+      return g;
+    }
+
+    // 4. KSRTC Yellow-Lime Express (1000116574.jpg)
+    function createExpressBus(routeText) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(2.68, 2.65, 8.4), new THREE.MeshStandardMaterial({ color: 0xd9f99d, roughness: 0.45 }));
+      body.position.y = 1.85; g.add(body);
+      const bumper = new THREE.Mesh(new THREE.BoxGeometry(2.72, 0.55, 8.46), new THREE.MeshStandardMaterial({ color: 0xfacc15 }));
+      bumper.position.y = 0.78; g.add(bumper);
+      // Green horizontal side stripes
+      [1.35, 1.62].forEach(sy => {
+        const s = new THREE.Mesh(new THREE.BoxGeometry(2.71, 0.12, 8.42), new THREE.MeshBasicMaterial({ color: 0x16a34a }));
+        s.position.y = sy; g.add(s);
+      });
+      const sideWin = new THREE.Mesh(new THREE.BoxGeometry(2.71, 0.95, 7.4), glassMat);
+      sideWin.position.set(0, 2.55, -0.1); g.add(sideWin);
+      const ws = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 1.25), glassMat);
+      ws.position.set(0, 2.45, 4.21); g.add(ws);
+      const board = new LedBoard(routeText, '#4ade80', '#052e16'); ledBoards.push(board);
+      const ledFront = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.4), new THREE.MeshBasicMaterial({ map: board.texture }));
+      ledFront.position.set(0, 3.08, 4.22); g.add(ledFront);
+      addHeadlights(g, 0.85, 0.92, 4.24);
+      addWheels(g, [-2.5, 2.4]);
+      return g;
+    }
+
+    // Spawn the Fleet on distinct Bengaluru routes
+    const fleetDefs = [
+      { mesh: createBMTCBus('365J KBS MAJESTIC - JAYADEVA HOSPITAL'), axis: 'x', lane: -3, dir: 1, pos: -35, speed: 12.5, name: 'BMTC 365J EV' },
+      { mesh: createAiravatBus('KSRTC AIRAVAT: BENGALURU - MYSURU'), axis: 'z', lane: -3, dir: 1, pos: -30, speed: 14.5, name: 'Airavat Club Class' },
+      { mesh: createSarigeBus('K.R.S.N: MAJESTIC - CHIKKABALLAPUR'), axis: 'z', lane: 3, dir: -1, pos: 32, speed: 11.5, name: 'KSRTC Red Sarige' },
+      { mesh: createExpressBus('KSRTC EXPRESS: BENGALURU - TUMAKURU'), axis: 'x', lane: 43, dir: -1, pos: 15, speed: 13.0, name: 'KSRTC Lime Express' },
+      { mesh: createBMTCBus('500D HEBBAL - SILK BOARD'), axis: 'x', lane: 3, dir: -1, pos: 48, speed: 12.0, name: 'BMTC 500D' }
+    ];
+    fleetDefs.forEach(cfg => {
+      if (cfg.axis === 'x') {
+        cfg.mesh.rotation.y = cfg.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+        cfg.mesh.position.set(cfg.pos, 0, cfg.lane);
+      } else {
+        cfg.mesh.rotation.y = cfg.dir > 0 ? 0 : Math.PI;
+        cfg.mesh.position.set(cfg.lane, 0, cfg.pos);
+      }
+      cityGroup.add(cfg.mesh);
+      buses.push(cfg);
+    });
+
+    // --- Detective Character ---
+    const detective = new THREE.Group();
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.4, 0.55), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+    torso.position.y = 1.6; detective.add(torso);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 10), new THREE.MeshStandardMaterial({ color: 0xd97706 }));
+    head.position.y = 2.6; detective.add(head);
+    const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.08, 12), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+    hatBrim.position.y = 2.86;
+    const hatTop = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.35, 10), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+    hatTop.position.y = 3.05;
+    detective.add(hatBrim, hatTop);
+    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.9, 0.32), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+    legL.position.set(-0.24, 0.45, 0);
+    const legR = legL.clone(); legR.position.x = 0.24;
+    detective.add(legL, legR);
+    detective.position.set(-10, 0, 16);
+    scene.add(detective);
+
+    const beamMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 });
+    const beamMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 10, 6), beamMat);
+    beamMesh.rotation.x = Math.PI / 2; beamMesh.position.set(0, 1.7, -5.5); beamMesh.visible = false;
+    detective.add(beamMesh);
+
+    // --- Morning / Evening Mode Switcher ---
+    function applyTimeMode(mode) {
+      currentTimeMode = mode;
+      const isMorn = mode === 'morning';
+      scene.background = isMorn ? skyMorningTex : skyEveningTex;
+      scene.fog = new THREE.FogExp2(isMorn ? 0xdbeafe : 0x2e1a36, isMorn ? 0.0055 : 0.0075);
+      hemiLight.color.setHex(isMorn ? 0xe0f2fe : 0x6366f1);
+      hemiLight.groundColor.setHex(isMorn ? 0x64748b : 0x1e1b2e);
+      hemiLight.intensity = isMorn ? 1.15 : 0.7;
+      sunLight.color.setHex(isMorn ? 0xfffbeb : 0xfb923c);
+      sunLight.intensity = isMorn ? 1.25 : 0.95;
+      sunLight.position.set(isMorn ? 40 : 70, isMorn ? 85 : 22, 35);
+      groundMat.color.setHex(isMorn ? 0x475569 : 0x1a1f2c);
+      buildingMats.forEach(m => { m.map = isMorn ? winTexMorning : winTexEvening; m.needsUpdate = true; });
+      streetLampBulbs.forEach(b => b.material.color.setHex(isMorn ? 0x94a3b8 : 0xfef08a));
+      headlightMeshes.forEach(h => h.visible = !isMorn);
+      document.getElementById('time-icon').textContent = isMorn ? '☀️' : '🌆';
+      document.getElementById('time-label').textContent = isMorn ? 'MORNING' : 'EVENING';
+    }
+    applyTimeMode('evening');
+
+    // --- Missions & Suspects ---
+    const missions = [
+      { title: 'Bank Thief near Phoenix Mall', x: 50, z: -18, reward: 2500 },
+      { title: 'Smuggler at Indian Railways', x: 22, z: 60, reward: 3200 },
+      { title: 'Pickpocket at Majestic Stand', x: -22, z: 46, reward: 1800 },
+      { title: 'Cyber Spy at Vidhana Soudha', x: 0, z: -48, reward: 4000 }
+    ];
+    let missionIdx = 0, casesSolved = 0, cashScore = 0, activeSuspect = null;
+
+    function spawnMission() {
+      if (activeSuspect) cityGroup.remove(activeSuspect);
+      const m = missions[missionIdx % missions.length];
+      const g = new THREE.Group();
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.7, 0.55), new THREE.MeshStandardMaterial({ color: 0xb91c1c }));
+      b.position.y = 0.85; g.add(b);
+      const h = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 8), new THREE.MeshStandardMaterial({ color: 0xd97706 }));
+      h.position.y = 2.0; g.add(h);
+      const beacon = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.25, 0.7, 26, 8, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.36, side: THREE.DoubleSide })
+      );
+      beacon.position.y = 13; g.add(beacon);
+      g.position.set(m.x, 0, m.z); cityGroup.add(g); activeSuspect = g;
+      document.getElementById('hud-mission').textContent = m.title;
+      showToast(`🚨 ${m.title}`);
+    }
+
+    // --- Weapons / Detective Tools ---
+    const weapons = [
+      { name: 'MAGNIFIER', icon: '🔍', color: 0x38bdf8 },
+      { name: 'TASER', icon: '⚡', color: 0xfacc15 },
+      { name: 'TRANQ', icon: '💉', color: 0x4ade80 },
+      { name: 'BADGE', icon: '🛡️', color: 0xf59e0b }
+    ];
+    let weaponIdx = 0;
+
+    // --- Global Travel ---
+    let activeCity = 'bengaluru';
+    function switchCity(key) {
+      activeCity = key;
+      globalGroup.clear();
+      if (key === 'bengaluru') {
+        cityGroup.visible = true;
+        document.getElementById('hud-area').textContent = 'Bengaluru HQ';
+        detective.position.set(-10, 0, 16);
+      } else {
+        cityGroup.visible = false;
+        const colors = { tokyo: 0xf43f5e, london: 0x64748b, paris: 0xf59e0b, newyork: 0x10b981 };
+        const names = { tokyo: 'Tokyo Tower', london: 'Big Ben', paris: 'Eiffel Plaza', newyork: 'Liberty Spire' };
+        const spire = new THREE.Mesh(
+          new THREE.ConeGeometry(9, 46, 4),
+          new THREE.MeshStandardMaterial({ color: colors[key], emissive: colors[key], emissiveIntensity: 0.2 })
+        );
+        spire.position.set(0, 23, -32); globalGroup.add(spire);
+        addSign(globalGroup, names[key].toUpperCase(), 0, 8, -22, 0, '#090d16', '#fde68a', '#f59e0b', 16, 2.8);
+        document.getElementById('hud-area').textContent = names[key];
+        document.getElementById('hud-mission').textContent = `Exploring ${names[key]}`;
+        document.getElementById('hud-dist').textContent = 'LIVE';
+        detective.position.set(0, 0, 6);
+      }
+      document.getElementById('travel-modal').classList.add('hidden');
+      showToast(`✈️ Arrived in ${key.toUpperCase()}`);
+    }
+
+    // --- Minimap Renderer ---
+    const mmCtx = document.getElementById('minimap').getContext('2d');
+    function drawMinimap() {
+      mmCtx.fillStyle = '#090d16'; mmCtx.fillRect(0, 0, 44, 44);
+      const scale = 44 / 170;
+      const toM = v => 22 + v * scale;
+      // Roads
+      mmCtx.fillStyle = '#334155';
+      [-40, 0, 40].forEach(r => { mmCtx.fillRect(0, toM(r) - 1, 44, 2); mmCtx.fillRect(toM(r) - 1, 0, 2, 44); });
+      // Buses
+      mmCtx.fillStyle = '#38bdf8';
+      buses.forEach(b => mmCtx.fillRect(toM(b.mesh.position.x) - 1.5, toM(b.mesh.position.z) - 1.5, 3, 3));
+      // Suspect
+      if (activeCity === 'bengaluru' && activeSuspect) {
+        mmCtx.fillStyle = '#ef4444';
+        mmCtx.beginPath(); mmCtx.arc(toM(activeSuspect.position.x), toM(activeSuspect.position.z), 3, 0, Math.PI * 2); mmCtx.fill();
+      }
+      // Player
+      mmCtx.fillStyle = '#facc15';
+      mmCtx.beginPath(); mmCtx.arc(toM(detective.position.x), toM(detective.position.z), 2.5, 0, Math.PI * 2); mmCtx.fill();
+    }
+
+    // --- Toast Helper ---
+    let toastT = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg; el.style.opacity = '1';
+      clearTimeout(toastT); toastT = setTimeout(() => { el.style.opacity = '0'; }, 2200);
+    }
+
+    // --- Controls: Joystick, Look, Jump, Sprint, Board Bus ---
+    const joyZone = document.getElementById('joystick-zone');
+    const joyKnob = document.getElementById('joystick-knob');
+    let joyVec = { x: 0, y: 0 }, joyId = null;
+    let camYaw = 0, camPitch = 0.28, lookId = null, lastX = 0, lastY = 0, mouseLook = false;
+    let isSprinting = false, velY = 0, isGrounded = true, ridingBus = null;
+    const keys = {};
+
+    function updateJoy(cx, cy) {
+      const r = joyZone.getBoundingClientRect();
+      let dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2);
+      const maxR = r.width * 0.36, d = Math.hypot(dx, dy);
+      if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
+      joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      joyVec.x = dx / maxR; joyVec.y = dy / maxR;
+    }
+    joyZone.addEventListener('touchstart', e => { e.stopPropagation(); const t = e.changedTouches[0]; joyId = t.identifier; updateJoy(t.clientX, t.clientY); }, { passive: false });
+    joyZone.addEventListener('touchmove', e => { e.preventDefault(); e.stopPropagation(); for (const t of e.changedTouches) if (t.identifier === joyId) updateJoy(t.clientX, t.clientY); }, { passive: false });
+    const resetJoy = () => { joyId = null; joyVec = { x: 0, y: 0 }; joyKnob.style.transform = 'translate(0,0)'; };
+    joyZone.addEventListener('touchend', resetJoy); joyZone.addEventListener('touchcancel', resetJoy);
+
+    canvas.addEventListener('touchstart', e => { if (lookId === null) { const t = e.changedTouches[0]; lookId = t.identifier; lastX = t.clientX; lastY = t.clientY; } }, { passive: true });
+    canvas.addEventListener('touchmove', e => {
+      for (const t of e.changedTouches) if (t.identifier === lookId) {
+        camYaw -= (t.clientX - lastX) * 0.0065; camPitch = Math.max(0.12, Math.min(0.85, camPitch + (t.clientY - lastY) * 0.004));
+        lastX = t.clientX; lastY = t.clientY;
+      }
+    }, { passive: true });
+    canvas.addEventListener('touchend', () => lookId = null);
+    canvas.addEventListener('mousedown', e => { mouseLook = true; lastX = e.clientX; lastY = e.clientY; });
+    window.addEventListener('mousemove', e => {
+      if (!mouseLook) return;
+      camYaw -= (e.clientX - lastX) * 0.005; camPitch = Math.max(0.12, Math.min(0.85, camPitch + (e.clientY - lastY) * 0.003));
+      lastX = e.clientX; lastY = e.clientY;
+    });
+    window.addEventListener('mouseup', () => mouseLook = false);
+    window.addEventListener('keydown', e => keys[e.code] = true);
+    window.addEventListener('keyup', e => keys[e.code] = false);
+
+    // --- UI Button Listeners ---
+    document.getElementById('pick-morning').addEventListener('click', () => {
+      applyTimeMode('morning');
+      document.getElementById('pick-morning').className = 'px-4 py-2 rounded-xl border-2 border-sky-400 bg-sky-500/20 text-sky-200 text-xs font-bold font-hud transition';
+      document.getElementById('pick-evening').className = 'px-4 py-2 rounded-xl border border-slate-600 bg-slate-800/80 text-slate-300 text-xs font-bold font-hud transition';
+    });
+    document.getElementById('pick-evening').addEventListener('click', () => {
+      applyTimeMode('evening');
+      document.getElementById('pick-evening').className = 'px-4 py-2 rounded-xl border-2 border-amber-400 bg-amber-500/20 text-amber-300 text-xs font-bold font-hud transition';
+      document.getElementById('pick-morning').className = 'px-4 py-2 rounded-xl border border-slate-600 bg-slate-800/80 text-slate-300 text-xs font-bold font-hud transition';
+    });
+    document.getElementById('btn-time').addEventListener('click', () => applyTimeMode(currentTimeMode === 'morning' ? 'evening' : 'morning'));
+    document.getElementById('btn-weapon').addEventListener('click', () => {
+      weaponIdx = (weaponIdx + 1) % weapons.length;
+      const w = weapons[weaponIdx];
+      document.getElementById('weapon-icon').textContent = w.icon;
+      document.getElementById('weapon-name').textContent = w.name;
+      beamMat.color.setHex(w.color);
+      showToast(`Tool: ${w.name}`);
+    });
+    document.getElementById('btn-sprint').addEventListener('click', () => { isSprinting = !isSprinting; showToast(isSprinting ? '⚡ Sprint ON' : 'Walking'); });
+    document.getElementById('btn-jump').addEventListener('click', () => { if (isGrounded && !ridingBus) { velY = 10; isGrounded = false; } });
+    document.getElementById('btn-audio').addEventListener('click', e => { e.currentTarget.textContent = sfx.toggleMute() ? '🔇' : '🔊'; });
+    document.getElementById('btn-bus').addEventListener('click', () => {
+      if (ridingBus) {
+        ridingBus = null; detective.visible = true;
+        document.getElementById('bus-btn-label').textContent = 'BOARD BUS';
+        showToast('Exited bus');
+      } else {
+        let nearest = null, minD = 12;
+        buses.forEach(b => { const d = detective.position.distanceTo(b.mesh.position); if (d < minD) { minD = d; nearest = b; } });
+        if (nearest) {
+          ridingBus = nearest; detective.visible = false; sfx.horn();
+          document.getElementById('bus-btn-label').textContent = 'EXIT BUS';
+          showToast(`Boarding ${nearest.name}`);
+        } else showToast('Move closer to a bus to board!');
+      }
+    });
+
+    function checkArrest(range = 10.5) {
+      if (activeCity !== 'bengaluru' || !activeSuspect) return;
+      const d = detective.position.distanceTo(activeSuspect.position);
+      if (d <= range) {
+        const m = missions[missionIdx % missions.length];
+        casesSolved++; cashScore += m.reward;
+        document.getElementById('hud-cases').textContent = casesSolved;
+        document.getElementById('hud-score').textContent = cashScore;
+        sfx.arrest(); showToast(`✅ Arrested! +₹${m.reward}`);
+        missionIdx++; setTimeout(spawnMission, 900);
+      } else showToast(`Target is ${Math.round(d)}m away`);
+    }
+    document.getElementById('btn-fire').addEventListener('click', () => {
+      sfx.shoot(weaponIdx); beamMesh.visible = true; setTimeout(() => beamMesh.visible = false, 150);
+      checkArrest(12);
+    });
+    document.getElementById('btn-arrest').addEventListener('click', () => checkArrest(11));
+    document.getElementById('btn-travel-open').addEventListener('click', () => document.getElementById('travel-modal').classList.remove('hidden'));
+    document.getElementById('btn-travel-close').addEventListener('click', () => document.getElementById('travel-modal').classList.add('hidden'));
+    document.querySelectorAll('.city-btn').forEach(btn => btn.addEventListener('click', () => switchCity(btn.dataset.city)));
+
+    // --- Intro Loading Sequence ---
+    let loadP = 0;
+    const loadTimer = setInterval(() => {
+      loadP += 25;
+      document.getElementById('load-bar-fill').style.width = `${Math.min(100, loadP)}%`;
+      if (loadP >= 100) {
+        clearInterval(loadTimer);
+        setTimeout(() => {
+          document.getElementById('splash-loading').classList.add('hidden');
+          const sr = document.getElementById('splash-ready');
+          sr.classList.remove('hidden'); sr.classList.add('flex');
+          requestAnimationFrame(() => sr.style.opacity = '1');
+        }, 300);
+      }
+    }, 260);
+
+    let gameStarted = false;
+    document.getElementById('start-btn').addEventListener('click', () => {
+      sfx.init(); gameStarted = true;
+      const el = document.documentElement;
+      if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+      if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+      const s = document.getElementById('splash-screen');
+      s.style.opacity = '0';
+      setTimeout(() => {
+        s.classList.add('hidden');
+        document.getElementById('hud').classList.remove('hidden');
+        spawnMission();
+      }, 450);
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // --- Main Render Loop ---
+    const clock = new THREE.Clock();
+    let sigT = 0, walkP = 0;
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      sigT += dt;
+
+      // Update live scrolling LED route boards
+      ledBoards.forEach(b => b.update(dt));
+
+      // Move fleet buses
+      buses.forEach(cfg => {
+        const mv = cfg.speed * cfg.dir * dt;
+        if (cfg.axis === 'x') {
+          cfg.mesh.position.x += mv;
+          if (cfg.mesh.position.x > 88) cfg.mesh.position.x = -88;
+          if (cfg.mesh.position.x < -88) cfg.mesh.position.x = 88;
+        } else {
+          cfg.mesh.position.z += mv;
+          if (cfg.mesh.position.z > 88) cfg.mesh.position.z = -88;
+          if (cfg.mesh.position.z < -88) cfg.mesh.position.z = 88;
+        }
+      });
+
+      // Move Indian Railways train
+      trainGroup.position.x += 17 * dt;
+      if (trainGroup.position.x > 96) trainGroup.position.x = -68;
+
+      // Traffic signal cycling
+      const ph = Math.floor(sigT / 3) % 3;
+      signals.forEach(({ rL, yL, gL }) => {
+        rL.material.color.setHex(ph === 0 ? 0xef4444 : 0x333333);
+        yL.material.color.setHex(ph === 1 ? 0xfacc15 : 0x333333);
+        gL.material.color.setHex(ph === 2 ? 0x22c55e : 0x333333);
+      });
+
+      if (gameStarted) {
+        if (ridingBus) {
+          detective.position.copy(ridingBus.mesh.position);
+        } else {
+          let ix = joyVec.x, iy = joyVec.y;
+          if (keys['KeyW'] || keys['ArrowUp']) iy -= 1;
+          if (keys['KeyS'] || keys['ArrowDown']) iy += 1;
+          if (keys['KeyA'] || keys['ArrowLeft']) ix -= 1;
+          if (keys['KeyD'] || keys['ArrowRight']) ix += 1;
+          const mag = Math.hypot(ix, iy);
+          if (mag > 0.08) {
+            const spd = (isSprinting ? 17 : 10.5) * Math.min(1, mag);
+            const fwd = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
+            const rgt = new THREE.Vector3(Math.cos(camYaw), 0, -Math.sin(camYaw));
+            const dir = new THREE.Vector3().addScaledVector(fwd, -iy / Math.max(1, mag)).addScaledVector(rgt, ix / Math.max(1, mag));
+            detective.position.addScaledVector(dir, spd * dt);
+            detective.position.x = Math.max(-76, Math.min(76, detective.position.x));
+            detective.position.z = Math.max(-76, Math.min(76, detective.position.z));
+            detective.rotation.y = Math.atan2(-dir.x, -dir.z);
+            walkP += dt * (isSprinting ? 16 : 10);
+            legL.rotation.x = Math.sin(walkP) * 0.55;
+            legR.rotation.x = -Math.sin(walkP) * 0.55;
+          } else { legL.rotation.x *= 0.8; legR.rotation.x *= 0.8; }
+
+          if (!isGrounded) {
+            velY -= 26 * dt; detective.position.y += velY * dt;
+            if (detective.position.y <= 0) { detective.position.y = 0; velY = 0; isGrounded = true; }
+          }
+        }
+        if (activeCity === 'bengaluru' && activeSuspect) {
+          document.getElementById('hud-dist').textContent = `${Math.round(detective.position.distanceTo(activeSuspect.position))}m`;
+          activeSuspect.rotation.y += dt * 1.4;
+        }
+        drawMinimap();
+      }
+
+      const dist = ridingBus ? 15.5 : (gameStarted ? 11.2 : 18);
+      const tPos = new THREE.Vector3(
+        detective.position.x + Math.sin(camYaw) * Math.cos(camPitch) * dist,
+        detective.position.y + (ridingBus ? 4.8 : 3.2) + Math.sin(camPitch) * dist,
+        detective.position.z + Math.cos(camYaw) * Math.cos(camPitch) * dist
+      );
+      camera.position.lerp(tPos, 0.14);
+      camera.lookAt(detective.position.x, detective.position.y + 2.2, detective.position.z);
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () { animate(); };
+  </script>
+</body>
+</html>
